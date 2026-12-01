@@ -14,6 +14,7 @@ automate workflows.
 ## Onboarding
 
 If you're here to onboard, start by running the command below in a terminal:
+
 ```
 /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/ConsultingMD/homebrew-ih-public/master/bootstrap)"
 ```
@@ -28,7 +29,7 @@ You can run `ih-setup help` for help running the setup steps.
 
 ### What will the onboarding script (ih-setup) do to my machine?
 
-The  script will start by creating an `.ih` folder in your `$HOME` and adding a line to `.zshrc` and `.bashrc`
+The script will start by creating an `.ih` folder in your `$HOME` and adding a line to `.zshrc` and `.bashrc`
 to source the `.ih/augment.sh` file into your shell. This is the entry point for all IH modifications of your
 shell; if you want to disable those modifications just remove that line.
 
@@ -46,15 +47,15 @@ the effects of the `.ih/default` scripts, `.ih/custom` is a good place to overri
 setting that you own. The content comes from the private `ConsultingMD/ih-agent-smith` repo, in its
 `standards/` directory.
 
-| Step                     | What it does                                                                                     |
-| ------------------------ | ------------------------------------------------------------------------------------------------ |
-| `core.claude-code`       | Keeps your Claude Code install, or installs it with the native installer. Then starts sign-in.   |
-| `core.ih-dev-essentials` | Installs and enables the `ih-dev-essentials` plugin. `ih-setup upgrade` updates your `ih-coding-agents` plugins. |
-| `core.agents-md`         | Copies the standard `AGENTS.md` to `~/.claude/ih/AGENTS.md` and imports it from `~/.claude/CLAUDE.md`. |
-| `core.claude-settings`   | Adds each default setting that you do not have to `~/.claude/settings.json`, one time only.      |
+| Step                     | What it does                                                                                                                                             |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `core.claude-code`       | Keeps your Claude Code install, or installs it with the native installer. Then starts sign-in.                                                           |
+| `core.ih-dev-essentials` | Installs and enables the `ih-dev-essentials` plugin. `ih-setup upgrade` updates your `ih-coding-agents` plugins.                                         |
+| `core.agents-md`         | Copies the standard `AGENTS.md` to `~/.claude/ih/AGENTS.md` and imports it from `~/.claude/CLAUDE.md`.                                                   |
+| `core.claude-settings`   | Adds each default setting that you do not have to `~/.claude/settings.json`, one time only.                                                              |
 | `core.cursor-standards`  | Writes the `ih-standards` local plugin to `~/.cursor/plugins/local/`. It holds the standard `AGENTS.md` as an always-apply rule, and some shared skills. |
-| `core.cursor-settings`   | Adds each default setting that you do not have to `~/.cursor/cli-config.json`, one time only.    |
-| `core.agent-updater`     | Installs a launchd agent that updates all of the above weekly and at login.                      |
+| `core.cursor-settings`   | Adds each default setting that you do not have to `~/.cursor/cli-config.json`, one time only.                                                            |
+| `core.agent-updater`     | Installs a launchd agent that updates all of the above weekly and at login.                                                                              |
 
 The Cursor steps run even if Cursor is not installed, so a later Cursor install gets the standards.
 `ih-setup` does not install `ih-dev-essentials` in Cursor, because Cursor installs plugins only from
@@ -79,6 +80,7 @@ deleted setting.
 - `repo-updater` (keeps repos like `image-builder` current)
 
 Both daemons:
+
 - Write logs to `~/Library/Logs/ih-setup/<daemon>.log`
 - Fire a macOS Notification Center banner on failure, throttled to at most once every 6 hours
 - Suggest uploading the last 200 log lines to Slack `#infrastructure-support` if you cannot resolve the issue
@@ -157,26 +159,29 @@ If you run `ih-setup install` it installs all the steps which are not yet instal
 If you run `ih-setup check` it will tell you which steps are installed.
 
 ### Structure
+
 - [bin/](./bin) Contains the `ih-setup` script itself.
 - [formula/](./formula) Contains the brew formula implemented in this repo.
 - [lib/](./lib) Contains some shared libraries used by the steps, and the folders containing the setup
   steps.
-    - [cds/](./lib/cds) A few setup scripts to help with joining the Core Data Services team. This is
-      really just a proof-of-concept for per-team setup steps.
-    - [core/](./lib/core) The core setup scripts used for standard onboarding.
-    - [utils/](./lib/utils) Utility functions which can be used in the steps.
+
+  - [cds/](./lib/cds) A few setup scripts to help with joining the Core Data Services team. This is
+    really just a proof-of-concept for per-team setup steps.
+  - [core/](./lib/core) The core setup scripts used for standard onboarding.
+  - [utils/](./lib/utils) Utility functions which can be used in the steps.
 
 - [meta/](./meta) Contains scripts and tools for managing working on this repo itself.
   This will be refactored to be the template for how we want to standardize repo init/build/test commands.
-    - [add-step](./meta/add-step) Add a new setup step; use `./meta/add-step {folder} {name}`
-    - [bump](./meta/bump) Bumps the version of the formula. If called with no arg it shows the current version.
-    - [test](./meta/test) Spawn a new shell with the current ih-setup from this repo in the path.
-       This can be destructive, so be careful!
-    - [test-isolated](./meta/test-setup) Spawn a new shell in a temporary directory where you can test the install script with $HOME set to the temp directory. Use `./meta/test-setup reset` to delete the directory and recreate it.
-    - [release](./meta/release) Create a new release of the formula. Must be run on the main branch with a clean repo.
+  - [add-step](./meta/add-step) Add a new setup step; use `./meta/add-step {folder} {name}`
+  - [bump](./meta/bump) Bumps the version of the formula. If called with no arg it shows the current version.
+  - [test](./meta/test) Spawn a new shell with the current ih-setup from this repo in the path.
+    This can be destructive, so be careful!
+  - [test-isolated](./meta/test-setup) Spawn a new shell in a temporary directory where you can test the install script with $HOME set to the temp directory. Use `./meta/test-setup reset` to delete the directory and recreate it.
+  - [release](./meta/release) Create a new release of the formula. Must be run on the main branch with a clean repo.
 - [bootstrap](./bootstrap) is the script that kicks off bootstrapping.
 
 ### Brew
+
 The brew formula just points to the release bundle in github. It downloads the release bundle (which contains
 all the code in this repo) and copies the `./bin` and `./lib` directories into the brew location,
 and links ih-setup into /usr/local/bin.
