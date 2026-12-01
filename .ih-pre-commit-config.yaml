@@ -5,6 +5,10 @@ languages:
 - shell
 - text
 - yaml
+use_prek: true
 ignored_directories:
-  - formula/
-  - Casks/
+- formula/
+- Casks/
+ignored_hooks:
+  git@github.com:ConsultingMD/image-builder.git:
+  - tng-config-validate

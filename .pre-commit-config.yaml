@@ -1,17 +1,68 @@
+# Hook scheduling, managed by ih-pre-commit update.
+# See https://github.com/ConsultingMD/image-builder/blob/master/docs/ih-pre-commit.md#scheduling-hooks
+minimum_prek_version: "0.4.14"
+fail_fast: false
+# The steps of a run, in order. Hooks in the same step run together;
+# a step is separate only when it has to wait for the one before it.
+priorities:
+  normalize: 1000 # clean up whitespace first, so every later step sees clean files; stop early on merge conflicts
+  normalize-eof: 1010 # end files with one newline; its own step because it rewrites the same files as normalize
+  format: 1020 # format each language; one step, because each formatter changes different files
+  format-final: 1030 # formatting that must wait for another formatter's fixes to the same files
+  checks: 1040 # lint and verify once files stop changing, so nothing reports on code about to be rewritten
+  tests: 1050 # run the tests last and on their own, so they get every CPU core instead of sharing with lint
+# Kinds of hooks. Run one kind with `prek run --group <name>`.
+x-groups:
+  fixer: can change your files to fix what it finds
+  read-only: only reports; never changes files
+  security: protects secrets and infrastructure
+  budget: keeps changes and packages within agreed size, coupling and coverage limits
+  sub-1s: finishes in under a second
+  sub-5s: finishes in under five seconds
+  slow: can take five seconds or more
+# When hooks run.
+x-stages:
+  pre-commit: on every commit, and in CI
+  pre-push: on every push; checks only, so a push never changes files
+  manual: only when you ask for it (`prek run --hook-stage manual`)
+default_language_version:
+  python: python3.12
+  node: lts
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
-    rev: v4.4.0
+    rev: v6.0.0
     hooks:
       - id: trailing-whitespace
+        priority: normalize
+        groups: [fixer, sub-1s]
+        stages: [pre-commit, manual]
       - id: end-of-file-fixer
+        priority: normalize-eof
+        groups: [fixer, sub-1s]
+        stages: [pre-commit, manual]
       - id: check-yaml
+        priority: checks
       - id: check-added-large-files
+        priority: checks
+        groups: [read-only, sub-1s]
+        stages: [pre-commit, pre-push, manual]
       - id: check-executables-have-shebangs
+        priority: checks
       - id: check-json
+        priority: checks
       - id: check-merge-conflict
+        priority: normalize
+        groups: [read-only, sub-1s]
+        stages: [pre-commit, pre-push, manual]
+        fail_fast: true
       - id: check-symlinks
+        priority: checks
+        groups: [read-only, sub-1s]
+        stages: [pre-commit, pre-push, manual]
       - id: check-xml
+        priority: checks
       - id: no-commit-to-branch
+        priority: checks
         args:
           - --branch
           - master
@@ -22,16 +73,67 @@ repos:
           - --branch
           - develop
       - id: detect-private-key
+        priority: checks
+        groups: [read-only, security, sub-1s]
+        stages: [pre-commit, pre-push, manual]
   - repo: https://github.com/jumanjihouse/pre-commit-hooks
     rev: 2.1.5
     hooks:
       - id: shellcheck
+        priority: checks
       - id: script-must-have-extension
+        priority: checks
       - id: script-must-not-have-extension
+        priority: checks
       - id: shfmt
+        priority: format
   - repo: https://github.com/gruntwork-io/pre-commit
     rev: v0.1.30
     hooks:
       - id: shellcheck
+        priority: checks
+        groups: [read-only, sub-5s]
+        stages: [pre-commit, pre-push, manual]
         types:
           - shell
+  - repo: git@github.com:ConsultingMD/image-builder.git
+    rev: v2.4.11
+    hooks:
+      - id: validate-dependabot
+        priority: checks
+        groups: [read-only, sub-1s]
+        stages: [pre-commit, pre-push, manual]
+      - id: check-gitignore-applied
+        priority: checks
+        groups: [read-only, sub-1s]
+        stages: [pre-commit, pre-push, manual]
+      - id: pr-size
+        priority: checks
+        groups: [read-only, budget, sub-5s]
+        stages: [pre-commit, pre-push, manual]
+  - repo: https://github.com/pre-commit/mirrors-prettier
+    rev: v3.1.0
+    hooks:
+      - id: prettier
+        types_or:
+          - javascript
+          - jsx
+          - json
+          - ts
+          - tsx
+          - css
+          - scss
+          - less
+          - html
+          - graphql
+          - markdown
+        priority: format
+        groups: [fixer, sub-5s]
+        stages: [pre-commit, manual]
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.1
+    hooks:
+      - id: gitleaks
+        priority: checks
+        groups: [read-only, security, sub-1s]
+        stages: [pre-commit, pre-push, manual]
