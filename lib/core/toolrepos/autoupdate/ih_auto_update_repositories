@@ -29,6 +29,31 @@ if [ "${SIMULATE_FAILURE:-}" = "1" ]; then
   exit 1
 fi
 
+# Seconds to wait before each retry of a failed git fetch. GitHub sometimes
+# drops an SSH connection for a few seconds, and the next try usually works.
+# IH_REPO_UPDATER_FETCH_RETRY_DELAYS overrides this for tests.
+IFS=' ' read -r -a fetch_retry_delays <<<"${IH_REPO_UPDATER_FETCH_RETRY_DELAYS:-3 5 8 13}"
+
+# fetch_with_retry <repo> <branch>
+# Runs git fetch origin <branch>. If it fails, waits for the next delay and
+# tries again. Returns 0 on the first success and 1 when every attempt fails.
+function fetch_with_retry() {
+  local repo="$1" branch="$2" attempt=1 delay
+  local attempts=$((${#fetch_retry_delays[@]} + 1))
+  while true; do
+    if git fetch origin "$branch"; then
+      return 0
+    fi
+    if [ "$attempt" -gt "${#fetch_retry_delays[@]}" ]; then
+      return 1
+    fi
+    delay="${fetch_retry_delays[$((attempt - 1))]}"
+    echo "$(date '+%Y-%m-%dT%H:%M:%S%z') Fetch of $repo failed (attempt $attempt of $attempts); retrying in ${delay}s"
+    sleep "$delay"
+    attempt=$((attempt + 1))
+  done
+}
+
 # These repos are needed to be kept up to date
 # as they are used daily in the SDLC.
 repos=(engineering image-builder janus temporal kafka ih-observability)
@@ -70,7 +95,7 @@ for repo in "${repos[@]}"; do
     continue
   fi
 
-  if ! git fetch origin "$defaultBranch"; then
+  if ! fetch_with_retry "$repo" "$defaultBranch"; then
     failed+=("$repo")
     continue
   fi

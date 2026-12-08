@@ -37,6 +37,35 @@ printf '%s\n' "$*" >>"$NOTIFY_LOG"
 FAKE
 chmod +x "$FAKE_BIN/terminal-notifier"
 export NOTIFY_LOG
+
+# A fake sleep that records the requested delay instead of waiting.
+SLEEP_LOG="$WORK_DIR/sleeps.log"
+cat >"$FAKE_BIN/sleep" <<'FAKE'
+#!/bin/bash
+printf '%s\n' "$1" >>"$SLEEP_LOG"
+FAKE
+chmod +x "$FAKE_BIN/sleep"
+export SLEEP_LOG
+
+# A fake git. When FLAKY_REPO is set, "git fetch" in that repo fails with the
+# same message GitHub's SSH drop gives, until it has failed FLAKY_FAILURES times.
+# Every other git call goes to the real git.
+REAL_GIT=$(command -v git)
+export REAL_GIT
+cat >"$FAKE_BIN/git" <<'FAKE'
+#!/bin/bash
+if [ "$1" = fetch ] && [ -n "${FLAKY_REPO:-}" ] && [ "$(basename "$PWD")" = "$FLAKY_REPO" ]; then
+  count=$(cat "$FLAKY_COUNT_FILE" 2>/dev/null || echo 0)
+  if [ "$count" -lt "$FLAKY_FAILURES" ]; then
+    echo $((count + 1)) >"$FLAKY_COUNT_FILE"
+    echo "Connection closed by 172.182.252.133 port 22" >&2
+    echo "fatal: Could not read from remote repository." >&2
+    exit 128
+  fi
+fi
+exec "$REAL_GIT" "$@"
+FAKE
+chmod +x "$FAKE_BIN/git"
 export PATH="$FAKE_BIN:$PATH"
 
 failures=0
@@ -190,6 +219,113 @@ status=0
 "$UPDATER" || status=$?
 check "the second run exits 0" [ "$status" -eq 0 ]
 check "the second run sends no banner" [ "$(wc -l <"$NOTIFY_LOG" | tr -d ' ')" -eq 1 ]
+
+# The retry cases below run in subshells, so each has its own remote, clone,
+# home, and logs. A subshell exits with its failure count.
+
+# A fetch that fails twice and then works. The repo must update, and no failure
+# banner may be sent.
+# shellcheck disable=SC2030,SC2031 # each case runs in its own subshell
+(
+  failures=0
+  WORK_DIR="$WORK_DIR/retry-transient"
+  HOME="$WORK_DIR/home"
+  IH_HOME="$HOME"
+  NOTIFY_LOG="$WORK_DIR/notifications.log"
+  SLEEP_LOG="$WORK_DIR/sleeps.log"
+  export HOME IH_HOME NOTIFY_LOG SLEEP_LOG
+  mkdir -p "$HOME"
+  export IH_REPO_UPDATER_FETCH_RETRY_DELAYS="0 0 0 0"
+  export FLAKY_REPO=engineering FLAKY_FAILURES=2 FLAKY_COUNT_FILE="$WORK_DIR/fetch-count"
+
+  make_origin engineering master
+  clone engineering
+  advance_origin engineering master "second"
+
+  status=0
+  "$UPDATER" >"$WORK_DIR/run.log" 2>&1 || status=$?
+
+  check "a fetch that fails twice then works still exits 0" [ "$status" -eq 0 ]
+  check "the log shows the retry that succeeded" \
+    grep -q "Fetch of engineering failed (attempt 2 of 5); retrying in 0s" "$WORK_DIR/run.log"
+  check "engineering is at the new master commit after the retries" \
+    [ "$(git -C "$HOME/engineering" rev-parse HEAD)" = "$(git -C "$WORK_DIR/seed/engineering" rev-parse HEAD)" ]
+  check "the two injected fetch failures were used" \
+    [ "$(cat "$FLAKY_COUNT_FILE")" -eq 2 ]
+  check "no failure banner was sent" [ ! -s "$NOTIFY_LOG" ]
+  check "the updater did not report a failure" \
+    not_grep "Update failed" "$WORK_DIR/run.log"
+  exit "$failures"
+) || failures=$((failures + $?))
+
+# A fetch that fails on every attempt. The repo must be reported as failed, the
+# banner must be sent, and the repo must not move.
+# shellcheck disable=SC2030,SC2031 # each case runs in its own subshell
+(
+  failures=0
+  WORK_DIR="$WORK_DIR/retry-permanent"
+  HOME="$WORK_DIR/home"
+  IH_HOME="$HOME"
+  NOTIFY_LOG="$WORK_DIR/notifications.log"
+  SLEEP_LOG="$WORK_DIR/sleeps.log"
+  export HOME IH_HOME NOTIFY_LOG SLEEP_LOG
+  mkdir -p "$HOME"
+  export IH_REPO_UPDATER_FETCH_RETRY_DELAYS="0 0 0 0"
+  export FLAKY_REPO=engineering FLAKY_FAILURES=99 FLAKY_COUNT_FILE="$WORK_DIR/fetch-count"
+
+  make_origin engineering master
+  clone engineering
+  advance_origin engineering master "second"
+  head_before=$(git -C "$HOME/engineering" rev-parse HEAD)
+
+  status=0
+  "$UPDATER" >"$WORK_DIR/run.log" 2>&1 || status=$?
+
+  check "a fetch that always fails exits 1" [ "$status" -eq 1 ]
+  check "engineering is reported as failed" \
+    grep -q "Update failed for: engineering" "$WORK_DIR/run.log"
+  check "all five attempts were made" [ "$(cat "$FLAKY_COUNT_FILE")" -eq 5 ]
+  check "four retries were logged" \
+    [ "$(grep -c "Fetch of engineering failed" "$WORK_DIR/run.log")" -eq 4 ]
+  check "engineering did not move" \
+    [ "$(git -C "$HOME/engineering" rev-parse HEAD)" = "$head_before" ]
+  check "one failure banner was sent" [ "$(wc -l <"$NOTIFY_LOG" | tr -d ' ')" -eq 1 ]
+  check "the banner is the updater-failed banner" \
+    grep -q "IH Setup background updater failed" "$NOTIFY_LOG"
+  exit "$failures"
+) || failures=$((failures + $?))
+
+# With no override, the retries wait 3, 5, then 8 seconds, and succeed on the
+# fourth attempt.
+# shellcheck disable=SC2030,SC2031 # each case runs in its own subshell
+(
+  failures=0
+  WORK_DIR="$WORK_DIR/retry-default"
+  HOME="$WORK_DIR/home"
+  IH_HOME="$HOME"
+  NOTIFY_LOG="$WORK_DIR/notifications.log"
+  SLEEP_LOG="$WORK_DIR/sleeps.log"
+  export HOME IH_HOME NOTIFY_LOG SLEEP_LOG
+  mkdir -p "$HOME"
+  unset IH_REPO_UPDATER_FETCH_RETRY_DELAYS
+  export FLAKY_REPO=engineering FLAKY_FAILURES=3 FLAKY_COUNT_FILE="$WORK_DIR/fetch-count"
+
+  make_origin engineering master
+  clone engineering
+  advance_origin engineering master "second"
+
+  status=0
+  "$UPDATER" >"$WORK_DIR/run.log" 2>&1 || status=$?
+
+  check "the default schedule recovers from three failures" [ "$status" -eq 0 ]
+  check "the default delays are 3, 5, and 8 seconds" \
+    [ "$(paste -sd' ' "$SLEEP_LOG")" = "3 5 8" ]
+  check "the log says 'retrying in 3s' for the first retry" \
+    grep -q "attempt 1 of 5); retrying in 3s" "$WORK_DIR/run.log"
+  check "engineering is at the new master commit after the retries" \
+    [ "$(git -C "$HOME/engineering" rev-parse HEAD)" = "$(git -C "$WORK_DIR/seed/engineering" rev-parse HEAD)" ]
+  exit "$failures"
+) || failures=$((failures + $?))
 
 if [ "$failures" -gt 0 ]; then
   echo "$failures check(s) failed" >&2
