@@ -1,14 +1,13 @@
 #!/bin/bash
 
-IH_PRIVATE_TAP="consultingmd/ih-private"
-IH_PRIVATE_TAP_REPO="ConsultingMD/homebrew-ih-private"
+# IH_PRIVATE_TAP and IH_PRIVATE_TAP_REPO come from bin/ih-setup.
 IH_PRIVATE_TAP_URL="git@github.com:${IH_PRIVATE_TAP_REPO}.git"
 
 function ih::setup::core.private-tap::help() {
-  echo 'Tap the private ConsultingMD/homebrew-ih-private repository
+  echo 'Tap the private setup repository
 
     This step will:
-    - Tap consultingmd/ih-private over SSH if you can read the repository
+    - Tap it over SSH if you can read it
     - Untap it if GitHub confirms you no longer can'
 }
 

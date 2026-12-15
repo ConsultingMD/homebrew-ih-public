@@ -328,8 +328,12 @@ function ih::private::state::is-step-installed() {
 # to lowercase and omit the 'homebrew-' prefix.
 IH_TAP_REPO="consultingmd/ih-public"
 
-# Tapped by core.private-tap. `brew --repository <tap>` would add about 0.15s to every run.
-IH_PRIVATE_TAP_DIR="$(brew --repository)/Library/Taps/consultingmd/homebrew-ih-private"
+# The private setup tap that core.private-tap installs.
+IH_PRIVATE_TAP_REPO="ConsultingMD/homebrew-ih-private"
+# shellcheck disable=SC2034 # used by lib/core/private-tap/step.sh
+IH_PRIVATE_TAP=$(tr '[:upper:]' '[:lower:]' <<<"${IH_PRIVATE_TAP_REPO/homebrew-/}")
+# `brew --repository <tap>` would add about 0.15s to every run.
+IH_PRIVATE_TAP_DIR="$(brew --repository)/Library/Taps/$(tr '[:upper:]' '[:lower:]' <<<"$IH_PRIVATE_TAP_REPO")"
 
 # Trust our internal tap. From Homebrew 5.2.0/6.0.0 non-official taps must be
 # explicitly trusted (see https://docs.brew.sh/Tap-Trust) or Homebrew skips
