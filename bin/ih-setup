@@ -727,7 +727,9 @@ function main() {
     fi
   done
 
-  # Loaded last so private steps replace public steps with the same name.
+  # Loaded last, so a private step with the same name as a public one replaces it.
+  # A public step that names internal details can move to the private tap without
+  # being renamed, and anyone without the tap keeps running the public version.
   local PRIVATE_TAP_LOADED=0
   if [ -d "$IH_PRIVATE_TAP_DIR/lib" ]; then
     IH_SETUP_LIBS+=("$IH_PRIVATE_TAP_DIR/lib")
