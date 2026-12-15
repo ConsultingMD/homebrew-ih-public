@@ -119,10 +119,13 @@ function ih::private::step-install() {
 
 # Echoes the content of the file where step $1 is defined
 function ih::private::step-show() {
-  local STEP_PATH OK
-  STEP_PATH=$(grep -Rl "ih::setup::$1::install()" "$IH_CORE_LIB_DIR" | cut -d: -f1)
-  OK=$?
-  if [[ $OK -eq 0 ]]; then
+  local STEP_PATH LIB_DIR MATCH
+  # The last lib to define a step is the one that runs.
+  for LIB_DIR in "${IH_SETUP_LIBS[@]}"; do
+    MATCH=$(grep -Rl "ih::setup::$1::install()" "$LIB_DIR" 2>/dev/null | tail -n 1)
+    [[ -n $MATCH ]] && STEP_PATH=$MATCH
+  done
+  if [[ -n $STEP_PATH ]]; then
     cat "$STEP_PATH"
     return
   else
@@ -325,6 +328,9 @@ function ih::private::state::is-step-installed() {
 # to lowercase and omit the 'homebrew-' prefix.
 IH_TAP_REPO="consultingmd/ih-public"
 
+# Tapped by core.private-tap. `brew --repository <tap>` would add about 0.15s to every run.
+IH_PRIVATE_TAP_DIR="$(brew --repository)/Library/Taps/consultingmd/homebrew-ih-private"
+
 # Trust our internal tap. From Homebrew 5.2.0/6.0.0 non-official taps must be
 # explicitly trusted (see https://docs.brew.sh/Tap-Trust) or Homebrew skips
 # their formulae. When ih-core is skipped, its dependencies (awscli, gh,
@@ -370,10 +376,15 @@ function ih::private::upgrade() {
   # ignore ih-core and lets brew autoremove its dependencies).
   ih::private::trust-tap
 
+  local PRIVATE_BEFORE PRIVATE_AFTER
+  PRIVATE_BEFORE=$(git -C "$IH_PRIVATE_TAP_DIR" rev-parse HEAD 2>/dev/null)
+
   if ! brew update >/dev/null; then
     ih::log::error "brew update failed"
     return 1
   fi
+
+  PRIVATE_AFTER=$(git -C "$IH_PRIVATE_TAP_DIR" rev-parse HEAD 2>/dev/null)
 
   ih::private::upgrade-agent-plugins
 
@@ -381,6 +392,10 @@ function ih::private::upgrade() {
   OUTDATED=$(brew outdated ih-core)
   if [ -z "$OUTDATED" ]; then
     ih::log::info "ih-setup is up-to-date"
+    if [ "$PRIVATE_BEFORE" != "$PRIVATE_AFTER" ]; then
+      ih::log::info "The private tap changed, installing its steps"
+      ih-setup install
+    fi
     return 0
   fi
 
@@ -712,11 +727,9 @@ function main() {
     fi
   done
 
-  # Tapped by core.private-tap. Loaded last so its steps replace public steps with the same name.
-  local PRIVATE_TAP_LIB
-  PRIVATE_TAP_LIB="$(brew --repository consultingmd/ih-private)/lib"
-  if [ -d "$PRIVATE_TAP_LIB" ]; then
-    IH_SETUP_LIBS+=("$PRIVATE_TAP_LIB")
+  # Loaded last so private steps replace public steps with the same name.
+  if [ -d "$IH_PRIVATE_TAP_DIR/lib" ]; then
+    IH_SETUP_LIBS+=("$IH_PRIVATE_TAP_DIR/lib")
   fi
 
   IH_SETUP_ACTIVE_DOMAINS=("core")
