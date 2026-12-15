@@ -728,8 +728,10 @@ function main() {
   done
 
   # Loaded last so private steps replace public steps with the same name.
+  local PRIVATE_TAP_LOADED=0
   if [ -d "$IH_PRIVATE_TAP_DIR/lib" ]; then
     IH_SETUP_LIBS+=("$IH_PRIVATE_TAP_DIR/lib")
+    PRIVATE_TAP_LOADED=1
   fi
 
   IH_SETUP_ACTIVE_DOMAINS=("core")
@@ -762,7 +764,19 @@ function main() {
       ;;
     install)
       ih::private::apply-to-steps install-step "${args[@]}"
-      return
+      local STATUS=$?
+      # core.private-tap tapped the repository after this run loaded its steps.
+      # Only a full install reruns, so steps still go in dependency order.
+      # IH_FORCE is cleared so 'ih-setup -f install' doesn't force every step twice.
+      if [ "$PRIVATE_TAP_LOADED" = 0 ] && [ -d "$IH_PRIVATE_TAP_DIR/lib" ]; then
+        if [ ${#args[@]} -le 1 ]; then
+          ih::log::info "Installing the steps from the private tap"
+          IH_FORCE=0 "$0" install "${args[@]}" || STATUS=1
+        else
+          ih::log::info "Run 'ih-setup install' to install the steps from the private tap"
+        fi
+      fi
+      return $STATUS
       ;;
     describe)
       if [[ ${#args[@]} -eq 1 ]]; then

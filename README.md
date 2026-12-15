@@ -109,9 +109,8 @@ SIMULATE_FAILURE=1 "$IH_CORE_LIB_DIR/core/toolrepos/autoupdate/ih_auto_update_re
 
 Setup that names anything internal lives in the private
 [ConsultingMD/homebrew-ih-private](https://github.com/ConsultingMD/homebrew-ih-private) tap. Its README
-says what belongs there. For engineers, the `core.private-tap` step taps it after `core.github`. Its steps
-are `core` steps that run from the next `ih-setup install`, and one with the same name as a step here
-replaces it for engineers.
+says what belongs there. After `core.github`, the `core.private-tap` step taps it for anyone who can read
+that repository. Its steps run as `core` steps, and one with the same name as a step here replaces it.
 
 ## Working in this repo
 
