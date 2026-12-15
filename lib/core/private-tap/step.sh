@@ -8,9 +8,8 @@ function ih::setup::core.private-tap::help() {
 
     This step will:
     - Tap consultingmd/ih-private over SSH
-    - Activate the private domain, so ih-setup runs the steps in that tap
 
-    ih-setup loads the private steps on its next run.'
+    ih-setup loads the steps in that tap on its next run.'
 }
 
 function ih::setup::core.private-tap::test() {
@@ -19,12 +18,7 @@ function ih::setup::core.private-tap::test() {
     return 0
   fi
 
-  if ! brew tap | grep -qx "$IH_PRIVATE_TAP"; then
-    ih::log::debug "$IH_PRIVATE_TAP is not tapped"
-    return 1
-  fi
-
-  [ -d "${IH_SETUP_DOMAINS_DIR}/private" ]
+  brew tap | grep -qx "$IH_PRIVATE_TAP"
 }
 
 function ih::setup::core.private-tap::deps() {
@@ -45,7 +39,4 @@ function ih::setup::core.private-tap::install() {
   if brew trust --help >/dev/null 2>&1; then
     brew trust "$IH_PRIVATE_TAP" || ih::log::warn "Could not trust tap $IH_PRIVATE_TAP"
   fi
-
-  # A domain is active when it has a directory here; see IH_SETUP_ACTIVE_DOMAINS in bin/ih-setup.
-  mkdir -p "${IH_SETUP_DOMAINS_DIR}/private"
 }

@@ -611,7 +611,7 @@ USAGE
 # IH_SETUP_DOMAINS
 function ih::setup::private::init() {
   local STEP_FILES
-  local STEP_FILE
+  local STEP_FILE REPLACED_STEP
 
   local STEPS
   local STEP
@@ -624,6 +624,11 @@ function ih::setup::private::init() {
       STEP_FILES=$(grep -rlE 'function ih::setup::[A-z0-9_.-]+' "$IH_SETUP_LIB_DIR")
       for STEP_FILE in $STEP_FILES; do
         ih::log::debug "Steps found in $STEP_FILE"
+        while read -r REPLACED_STEP; do
+          if declare -F "ih::setup::${REPLACED_STEP}::install" >/dev/null; then
+            ih::log::debug "Step $REPLACED_STEP in $STEP_FILE replaces an earlier definition"
+          fi
+        done < <(sed -nE 's/^function ih::setup::([A-Za-z0-9_.-]+)::install\(\).*/\1/p' "$STEP_FILE")
         # shellcheck disable=SC1090
         . "$STEP_FILE"
       done
@@ -707,7 +712,7 @@ function main() {
     fi
   done
 
-  # Tapped by the core.private-tap step.
+  # Tapped by core.private-tap. Loaded last so its steps replace public steps with the same name.
   local PRIVATE_TAP_LIB
   PRIVATE_TAP_LIB="$(brew --repository consultingmd/ih-private)/lib"
   if [ -d "$PRIVATE_TAP_LIB" ]; then
