@@ -105,6 +105,13 @@ SIMULATE_FAILURE=1 "$IH_CORE_LIB_DIR/core/agent-updater/autoupdate/ih_agent_upda
 SIMULATE_FAILURE=1 "$IH_CORE_LIB_DIR/core/toolrepos/autoupdate/ih_auto_update_repositories"
 ```
 
+### Private setup steps
+
+Setup that names anything internal lives in the private
+[ConsultingMD/homebrew-ih-private](https://github.com/ConsultingMD/homebrew-ih-private) tap. Its README
+says what belongs there. For engineers, the `core.private-tap` step taps it after `core.github`. Its steps
+run on the next `ih-setup install`, and `ih-setup install private` runs only those steps.
+
 ## Working in this repo
 
 ### How to test the repo-updater

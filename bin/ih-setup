@@ -707,6 +707,13 @@ function main() {
     fi
   done
 
+  # Tapped by the core.private-tap step.
+  local PRIVATE_TAP_LIB
+  PRIVATE_TAP_LIB="$(brew --repository consultingmd/ih-private)/lib"
+  if [ -d "$PRIVATE_TAP_LIB" ]; then
+    IH_SETUP_LIBS+=("$PRIVATE_TAP_LIB")
+  fi
+
   IH_SETUP_ACTIVE_DOMAINS=("core")
   for DOMAIN_DIR in "$IH_SETUP_DOMAINS_DIR"/*; do
     IH_SETUP_ACTIVE_DOMAINS+=("$(basename "$DOMAIN_DIR")")
