@@ -1,25 +1,24 @@
 #!/bin/bash
 
-# IH_CORE_DIR will be set to the directory containing the bin and lib directories.
-
 CA_DIR="$HOME/.ih/certs"
-SOURCE_CA_DIR="$IH_CORE_LIB_DIR/core/certificates/certs"
 LEGACY_CERT_SCRIPT="$IH_DEFAULT_DIR/11_certificates.sh"
 MOZILLA_PATH="$CA_DIR/mozilla.pem"
 SYSTEM_BUNDLE="/etc/ssl/cert.pem"
+# Older versions copied these into CA_DIR. Other tools write there too, so remove only these names.
+OLD_CA_FILES=(grand_rounds_chained_ca.pem grand_rounds_dlp_ca.pem grand_rounds_root_ca.pem readme.md)
 
 function ih::setup::core.certificates::help() {
   # shellcheck disable=SC2016
-  echo 'Place the internal CA certs in $HOME/.ih/certs
+  echo 'Point $HOME/.ih/certs/mozilla.pem at the system CA bundle
 
-    The internal Grand Rounds CA certs are trusted by the OS
-    through the System keychain. Some tools read them from
-    $HOME/.ih/certs instead, such as docker-compose files that
-    mount mozilla.pem.
+    Some tools read CA certs from $HOME/.ih/certs instead of the
+    System keychain, such as docker-compose files that mount
+    mozilla.pem.
 
     This step will:
-        - Place the CA files in $HOME/.ih/certs
         - Point $HOME/.ih/certs/mozilla.pem at /etc/ssl/cert.pem
+        - Remove the CA files that older versions copied into
+          $HOME/.ih/certs
         - Remove the 11_certificates.sh shell script that older
           versions installed, which set SSL_CERT_FILE and other
           variables to a downloaded bundle
@@ -33,9 +32,9 @@ function ih::setup::core.certificates::test() {
     return 1
   fi
 
-  local SOURCE_CA
-  for SOURCE_CA in "$SOURCE_CA_DIR"/*.pem; do
-    if ! diff -q "$SOURCE_CA" "$CA_DIR/$(basename "$SOURCE_CA")" >/dev/null 2>&1; then
+  local OLD_CA_FILE
+  for OLD_CA_FILE in "${OLD_CA_FILES[@]}"; do
+    if [ -e "$CA_DIR/$OLD_CA_FILE" ]; then
       return 1
     fi
   done
@@ -54,8 +53,6 @@ function ih::setup::core.certificates::deps() {
 
 function ih::setup::core.certificates::install() {
   mkdir -p "$CA_DIR"
-  ih::log::info "Copying internal CA certs into $CA_DIR"
-  cp -f "$SOURCE_CA_DIR"/*.pem "$CA_DIR"
 
   # Device management maintains /etc/ssl/cert.pem and re-links an
   # existing mozilla.pem to it, so a copy here would be replaced.
@@ -64,6 +61,14 @@ function ih::setup::core.certificates::install() {
     rm -f "$MOZILLA_PATH"
     ln -s "$SYSTEM_BUNDLE" "$MOZILLA_PATH"
   fi
+
+  local OLD_CA_FILE
+  for OLD_CA_FILE in "${OLD_CA_FILES[@]}"; do
+    if [ -e "$CA_DIR/$OLD_CA_FILE" ]; then
+      ih::log::info "Removing $CA_DIR/$OLD_CA_FILE, which is no longer needed"
+      rm -f "$CA_DIR/$OLD_CA_FILE"
+    fi
+  done
 
   if [ -f "$LEGACY_CERT_SCRIPT" ]; then
     ih::log::info "Removing $LEGACY_CERT_SCRIPT. Open a new shell to clear SSL_CERT_FILE and the other variables it set."
