@@ -1,24 +1,19 @@
 #!/bin/bash
 
-# IH_CORE_DIR will be set to the directory containing the bin and lib directories.
-
 CA_DIR="$HOME/.ih/certs"
-SOURCE_CA_DIR="$IH_CORE_LIB_DIR/core/certificates/certs"
 LEGACY_CERT_SCRIPT="$IH_DEFAULT_DIR/11_certificates.sh"
 MOZILLA_PATH="$CA_DIR/mozilla.pem"
 SYSTEM_BUNDLE="/etc/ssl/cert.pem"
 
 function ih::setup::core.certificates::help() {
   # shellcheck disable=SC2016
-  echo 'Place the internal CA certs in $HOME/.ih/certs
+  echo 'Point $HOME/.ih/certs/mozilla.pem at the system CA bundle
 
-    The internal Grand Rounds CA certs are trusted by the OS
-    through the System keychain. Some tools read them from
-    $HOME/.ih/certs instead, such as docker-compose files that
-    mount mozilla.pem.
+    Some tools read CA certs from $HOME/.ih/certs instead of the
+    System keychain, such as docker-compose files that mount
+    mozilla.pem.
 
     This step will:
-        - Place the CA files in $HOME/.ih/certs
         - Point $HOME/.ih/certs/mozilla.pem at /etc/ssl/cert.pem
         - Remove the 11_certificates.sh shell script that older
           versions installed, which set SSL_CERT_FILE and other
@@ -32,13 +27,6 @@ function ih::setup::core.certificates::test() {
   if [ -f "$LEGACY_CERT_SCRIPT" ]; then
     return 1
   fi
-
-  local SOURCE_CA
-  for SOURCE_CA in "$SOURCE_CA_DIR"/*.pem; do
-    if ! diff -q "$SOURCE_CA" "$CA_DIR/$(basename "$SOURCE_CA")" >/dev/null 2>&1; then
-      return 1
-    fi
-  done
 
   if [ ! -L "$MOZILLA_PATH" ] || [ "$(readlink "$MOZILLA_PATH")" != "$SYSTEM_BUNDLE" ]; then
     return 1
@@ -54,8 +42,6 @@ function ih::setup::core.certificates::deps() {
 
 function ih::setup::core.certificates::install() {
   mkdir -p "$CA_DIR"
-  ih::log::info "Copying internal CA certs into $CA_DIR"
-  cp -f "$SOURCE_CA_DIR"/*.pem "$CA_DIR"
 
   # Device management maintains /etc/ssl/cert.pem and re-links an
   # existing mozilla.pem to it, so a copy here would be replaced.
