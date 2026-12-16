@@ -119,10 +119,13 @@ function ih::private::step-install() {
 
 # Echoes the content of the file where step $1 is defined
 function ih::private::step-show() {
-  local STEP_PATH OK
-  STEP_PATH=$(grep -Rl "ih::setup::$1::install()" "$IH_CORE_LIB_DIR" | cut -d: -f1)
-  OK=$?
-  if [[ $OK -eq 0 ]]; then
+  local STEP_PATH LIB_DIR MATCH
+  # The last lib to define a step is the one that runs.
+  for LIB_DIR in "${IH_SETUP_LIBS[@]}"; do
+    MATCH=$(grep -Rl "ih::setup::$1::install()" "$LIB_DIR" 2>/dev/null | tail -n 1)
+    [[ -n $MATCH ]] && STEP_PATH=$MATCH
+  done
+  if [[ -n $STEP_PATH ]]; then
     cat "$STEP_PATH"
     return
   else
@@ -325,6 +328,13 @@ function ih::private::state::is-step-installed() {
 # to lowercase and omit the 'homebrew-' prefix.
 IH_TAP_REPO="consultingmd/ih-public"
 
+# The private setup tap that core.private-tap installs.
+IH_PRIVATE_TAP_REPO="ConsultingMD/homebrew-ih-private"
+# shellcheck disable=SC2034 # used by lib/core/private-tap/step.sh
+IH_PRIVATE_TAP=$(tr '[:upper:]' '[:lower:]' <<<"${IH_PRIVATE_TAP_REPO/homebrew-/}")
+# `brew --repository <tap>` would add about 0.15s to every run.
+IH_PRIVATE_TAP_DIR="$(brew --repository)/Library/Taps/$(tr '[:upper:]' '[:lower:]' <<<"$IH_PRIVATE_TAP_REPO")"
+
 # Trust our internal tap. From Homebrew 5.2.0/6.0.0 non-official taps must be
 # explicitly trusted (see https://docs.brew.sh/Tap-Trust) or Homebrew skips
 # their formulae. When ih-core is skipped, its dependencies (awscli, gh,
@@ -370,10 +380,15 @@ function ih::private::upgrade() {
   # ignore ih-core and lets brew autoremove its dependencies).
   ih::private::trust-tap
 
+  local PRIVATE_BEFORE PRIVATE_AFTER
+  PRIVATE_BEFORE=$(git -C "$IH_PRIVATE_TAP_DIR" rev-parse HEAD 2>/dev/null)
+
   if ! brew update >/dev/null; then
     ih::log::error "brew update failed"
     return 1
   fi
+
+  PRIVATE_AFTER=$(git -C "$IH_PRIVATE_TAP_DIR" rev-parse HEAD 2>/dev/null)
 
   ih::private::upgrade-agent-plugins
 
@@ -381,6 +396,10 @@ function ih::private::upgrade() {
   OUTDATED=$(brew outdated ih-core)
   if [ -z "$OUTDATED" ]; then
     ih::log::info "ih-setup is up-to-date"
+    if [ "$PRIVATE_BEFORE" != "$PRIVATE_AFTER" ]; then
+      ih::log::info "The private tap changed, installing its steps"
+      ih-setup install
+    fi
     return 0
   fi
 
@@ -611,7 +630,7 @@ USAGE
 # IH_SETUP_DOMAINS
 function ih::setup::private::init() {
   local STEP_FILES
-  local STEP_FILE
+  local STEP_FILE REPLACED_STEP
 
   local STEPS
   local STEP
@@ -624,6 +643,11 @@ function ih::setup::private::init() {
       STEP_FILES=$(grep -rlE 'function ih::setup::[A-z0-9_.-]+' "$IH_SETUP_LIB_DIR")
       for STEP_FILE in $STEP_FILES; do
         ih::log::debug "Steps found in $STEP_FILE"
+        while read -r REPLACED_STEP; do
+          if declare -F "ih::setup::${REPLACED_STEP}::install" >/dev/null; then
+            ih::log::debug "Step $REPLACED_STEP in $STEP_FILE replaces an earlier definition"
+          fi
+        done < <(sed -nE 's/^function ih::setup::([A-Za-z0-9_.-]+)::install\(\).*/\1/p' "$STEP_FILE")
         # shellcheck disable=SC1090
         . "$STEP_FILE"
       done
@@ -707,6 +731,15 @@ function main() {
     fi
   done
 
+  # Loaded last, so a private step with the same name as a public one replaces it.
+  # A public step that names internal details can move to the private tap without
+  # being renamed, and anyone without the tap keeps running the public version.
+  local PRIVATE_TAP_LOADED=0
+  if [ -d "$IH_PRIVATE_TAP_DIR/lib" ]; then
+    IH_SETUP_LIBS+=("$IH_PRIVATE_TAP_DIR/lib")
+    PRIVATE_TAP_LOADED=1
+  fi
+
   IH_SETUP_ACTIVE_DOMAINS=("core")
   for DOMAIN_DIR in "$IH_SETUP_DOMAINS_DIR"/*; do
     IH_SETUP_ACTIVE_DOMAINS+=("$(basename "$DOMAIN_DIR")")
@@ -737,7 +770,19 @@ function main() {
       ;;
     install)
       ih::private::apply-to-steps install-step "${args[@]}"
-      return
+      local STATUS=$?
+      # core.private-tap tapped the repository after this run loaded its steps.
+      # Only a full install reruns, so steps still go in dependency order.
+      # IH_FORCE is cleared so 'ih-setup -f install' doesn't force every step twice.
+      if [ "$PRIVATE_TAP_LOADED" = 0 ] && [ -d "$IH_PRIVATE_TAP_DIR/lib" ]; then
+        if [ ${#args[@]} -le 1 ]; then
+          ih::log::info "Installing the steps from the private tap"
+          IH_FORCE=0 "$0" install "${args[@]}" || STATUS=1
+        else
+          ih::log::info "Run 'ih-setup install' to install the steps from the private tap"
+        fi
+      fi
+      return $STATUS
       ;;
     describe)
       if [[ ${#args[@]} -eq 1 ]]; then
