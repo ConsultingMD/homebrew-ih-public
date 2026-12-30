@@ -56,14 +56,15 @@ function source_asdf() {
   fi
 
   # Original asdf initialization for Bash-based versions (pre-0.16.0)
-  if [ -f "$(brew --prefix asdf 2>/dev/null)/libexec/asdf.sh" ]; then
-    . "$(brew --prefix asdf)/libexec/asdf.sh"
-  elif [ -f "$HOME/.asdf/asdf.sh" ]; then
+  # Check $HOME first because brew can block on a download.
+  if [ -f "$HOME/.asdf/asdf.sh" ]; then
     . "$HOME/.asdf/asdf.sh"
     # Source bash completions
     if [[ $CURRENT_SHELL =~ "bash" ]]; then
       . "$HOME/.asdf/completions/asdf.bash"
     fi
+  elif [ -f "$(brew --prefix asdf 2>/dev/null)/libexec/asdf.sh" ]; then
+    . "$(brew --prefix asdf)/libexec/asdf.sh"
   fi
 
   # Add completions to fpath for zsh (for Bash-based asdf)
